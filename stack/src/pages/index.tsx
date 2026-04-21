@@ -70,14 +70,28 @@ const questions = [
 export default function Home() {
   const [question, setquestion] = useState<any>(null);
   const [loading, setloading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const router = useRouter();
+  const backendHint =
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    process.env.BACKEND_URL ||
+    "http://localhost:5000";
   useEffect(() => {
     const fetchquestion = async () => {
       try {
         const res = await axiosInstance.get("/question/getallquestion");
         setquestion(res.data.data);
-      } catch (error) {
+        setFetchError(null);
+      } catch (error: any) {
         console.log(error);
+        const msg =
+          error?.response?.data?.message ||
+          error?.message ||
+          "Could not load questions.";
+        setFetchError(
+          `${msg} Make sure the API is running (e.g. ${backendHint}) and NEXT_PUBLIC_BACKEND_URL matches it.`
+        );
+        setquestion([]);
       } finally {
         setloading(false);
       }
@@ -91,10 +105,35 @@ export default function Home() {
       </Mainlayout>
     );
   }
+  if (fetchError) {
+    return (
+      <Mainlayout>
+        <main className="min-w-0 p-4 lg:p-6 max-w-3xl mx-auto">
+          <p className="text-red-700 text-sm leading-relaxed">{fetchError}</p>
+        </main>
+      </Mainlayout>
+    );
+  }
   if (!question || question.length === 0) {
     return (
       <Mainlayout>
-        <div className="text-center text-gray-500 mt-4">No question found.</div>
+        <main className="min-w-0 p-4 lg:p-6 max-w-2xl mx-auto text-center space-y-4">
+          <p className="text-gray-700">
+            No questions yet. Ask one to get started.
+          </p>
+          <p className="text-sm text-gray-600">
+            Earn <strong>5 points</strong> per answer and <strong>5 bonus points</strong> when
+            an answer reaches 5 upvotes. Your balance appears in the header next to your
+            avatar; transfer points from your profile (needs more than 10 points).
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/ask")}
+            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-medium"
+          >
+            Ask Question
+          </button>
+        </main>
       </Mainlayout>
     );
   }

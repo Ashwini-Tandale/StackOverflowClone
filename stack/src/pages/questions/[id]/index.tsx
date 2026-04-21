@@ -3,7 +3,7 @@ import Mainlayout from "@/layout/Mainlayout";
 import { useRouter } from "next/router";
 import React from "react";
 
-const index = () => {
+const QuestionPage = () => {
   const router = useRouter();
   const { id } = router.query;
   return (
@@ -15,4 +15,4 @@ const index = () => {
   );
 };
 
-export default index;
+export default QuestionPage;

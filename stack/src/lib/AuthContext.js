@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { createContext } from "react";
 import axiosInstance from "./axiosinstance";
+import { fetchMe } from "./rewardApi";
 import { toast } from "react-toastify";
 import { useContext } from "react";
 const AuthContext = createContext();
@@ -16,23 +17,62 @@ export const AuthProvider = ({ children }) => {
   const [loading, setloading] = useState(false);
   const [error, seterror] = useState(null);
 
-  const Signup = async ({ name, email, password }) => {
+  const refreshSession = async () => {
+    if (typeof window === "undefined") return;
+    const raw = localStorage.getItem("user");
+    if (!raw) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    const token = parsed?.token;
+    if (!token) return;
+    try {
+      const me = await fetchMe();
+      const session = { ...me, token };
+      localStorage.setItem("user", JSON.stringify(session));
+      setUser(session);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  useEffect(() => {
+    const onSessionInvalid = () => {
+      setUser(null);
+    };
+    window.addEventListener("auth:session-invalid", onSessionInvalid);
+    return () =>
+      window.removeEventListener("auth:session-invalid", onSessionInvalid);
+  }, []);
+
+  useEffect(() => {
+    refreshSession();
+  }, []);
+
+  const Signup = async ({ name, email, password, phone }) => {
     setloading(true);
     seterror(null);
     try {
-      const res = await axiosInstance.post("/user/signup", {
-        name,
-        email,
-        password,
-      });
+      const body = { name, email, password };
+      if (phone != null && String(phone).trim() !== "") {
+        body.phone = String(phone).trim();
+      }
+      const res = await axiosInstance.post("/user/signup", body);
       const { data, token } = res.data;
-      localStorage.setItem("user", JSON.stringify({...data,token}));
-      setUser(data);
+      const session = { ...data, token };
+      localStorage.setItem("user", JSON.stringify(session));
+      setUser(session);
+      await refreshSession();
       toast.success("Signup Successful");
     } catch (error) {
       const msg = error.response?.data.message || "Signup failed";
       seterror(msg);
       toast.error(msg);
+    } finally {
+      setloading(false);
     }
   };
   const Login = async ({ email, password }) => {
@@ -44,13 +84,17 @@ export const AuthProvider = ({ children }) => {
         password,
       });
       const { data, token } = res.data;
-      localStorage.setItem("user", JSON.stringify({...data,token}));
-      setUser(data);
+      const session = { ...data, token };
+      localStorage.setItem("user", JSON.stringify(session));
+      setUser(session);
+      await refreshSession();
       toast.success("Login Successful");
     } catch (error) {
       const msg = error.response?.data.message || "Login failed";
       seterror(msg);
       toast.error(msg);
+    } finally {
+      setloading(false);
     }
   };
   const Logout = () => {
@@ -60,7 +104,7 @@ export const AuthProvider = ({ children }) => {
   };
   return (
     <AuthContext.Provider
-      value={{ user, Signup, Login, Logout, loading, error }}
+      value={{ user, Signup, Login, Logout, refreshSession, loading, error }}
     >
       {children}
     </AuthContext.Provider>

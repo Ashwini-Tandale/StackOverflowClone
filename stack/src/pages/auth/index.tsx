@@ -14,7 +14,7 @@ import { useRouter } from "next/router";
 import React, { useState } from "react";
 import { toast } from "react-toastify";
 
-const index = () => {
+const LoginPage = () => {
   const router = useRouter();
   const { Login, loading } = useAuth();
   const [form, setform] = useState({ email: "", password: "" });
@@ -142,12 +142,15 @@ const index = () => {
                 {loading ? "loading" : "Log in"}
               </Button>
               <div className="text-center text-sm">
-                <Link href="#" className="text-blue-600 hover:underline">
+                <Link
+                  href="/auth/forgot-password"
+                  className="text-blue-600 hover:underline"
+                >
                   Forgot your password?
                 </Link>
               </div>
               <div className="text-center text-sm">
-                Don't have an account?{" "}
+                Don&apos;t have an account?{" "}
                 <Link href="/signup" className="text-blue-600 hover:underline">
                   Sign up
                 </Link>
@@ -160,4 +163,4 @@ const index = () => {
   );
 };
 
-export default index;
+export default LoginPage;

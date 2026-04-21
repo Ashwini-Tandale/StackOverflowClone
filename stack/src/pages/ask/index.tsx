@@ -12,7 +12,7 @@ import { useRouter } from "next/router";
 import React, { useState } from "react";
 import { toast } from "react-toastify";
 
-const index = () => {
+const AskPage = () => {
   const router = useRouter();
   const { user } = useAuth();
   const [formData, setFormData] = useState({
@@ -58,7 +58,9 @@ const index = () => {
       }
     } catch (error) {
       console.log(error);
-      toast.error("Something went wrong");
+      const message =
+        (error as any)?.response?.data?.message || "Something went wrong";
+      toast.error(message);
     }
   };
   const handleAddTag = (e: any) => {
@@ -96,7 +98,7 @@ const index = () => {
                   Title
                 </Label>
                 <p className="text-sm text-gray-600 mb-2">
-                  Be specific and imagine you're asking a question to another
+                  Be specific and imagine you&apos;re asking a question to another
                   person.
                 </p>
                 <Input
@@ -183,4 +185,4 @@ const index = () => {
   );
 };
 
-export default index;
+export default AskPage;

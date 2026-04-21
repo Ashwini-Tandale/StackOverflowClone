@@ -20,6 +20,7 @@ import { useRouter } from "next/router";
 import axiosInstance from "@/lib/axiosinstance";
 import Mainlayout from "@/layout/Mainlayout";
 import { useAuth } from "@/lib/AuthContext";
+import { voteAnswer } from "@/lib/rewardApi";
 const questionData = {
   id: 3,
   title: "How can i block user with middleware?",
@@ -256,7 +257,7 @@ const QuestionDetail = ({ questionId }: any) => {
   const [newanswer, setnewAnswer] = useState("");
   const [isSubmitting, setisSubmitting] = useState(false);
   const [loading, setloading] = useState(true);
-  const { user } = useAuth();
+  const { user, refreshSession } = useAuth();
   useEffect(() => {
     const fetchuser = async () => {
       try {
@@ -339,6 +340,7 @@ const QuestionDetail = ({ questionId }: any) => {
           answer: [...(prev.answer || []), newObj],
         }));
         toast.success("Answer Uploaded");
+        await refreshSession();
       }
     } catch (error) {
       console.error(error);
@@ -394,10 +396,31 @@ const QuestionDetail = ({ questionId }: any) => {
           answer: updateanswer,
         }));
         toast.success("deleted successfully");
+        await refreshSession();
       }
     } catch (error) {
       console.error(error);
       toast.error("Failed to delete question");
+    }
+  };
+
+  const handleAnswerVote = async (
+    answerId: string,
+    value: "upvote" | "downvote"
+  ) => {
+    if (!user) {
+      toast.info("Please login to continue");
+      router.push("/auth");
+      return;
+    }
+    try {
+      const updatedQuestion = await voteAnswer(question._id, answerId, value);
+      setquestion(updatedQuestion);
+      toast.success("Answer vote updated");
+      await refreshSession();
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to vote answer");
     }
   };
 
@@ -571,6 +594,25 @@ const QuestionDetail = ({ questionId }: any) => {
             <Card key={ans._id} className={""}>
               <CardContent className="p-0">
                 <div className="flex flex-col sm:flex-row">
+                  <div className="flex sm:flex-col items-center p-4 sm:p-6 border-b sm:border-b-0 sm:border-r border-gray-200">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="p-2 text-gray-600 hover:text-orange-500"
+                      onClick={() => handleAnswerVote(ans._id, "upvote")}
+                    >
+                      <ChevronUp className="w-6 h-6" />
+                    </Button>
+                    <span>{(ans.upvote?.length ?? 0) - (ans.downvote?.length ?? 0)}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="p-2 text-gray-600 hover:text-orange-500"
+                      onClick={() => handleAnswerVote(ans._id, "downvote")}
+                    >
+                      <ChevronDown className="w-6 h-6" />
+                    </Button>
+                  </div>
                   {/* Answer Content */}
                   <div className="flex-1 p-4 sm:p-6">
                     <div className="prose max-w-none mb-6">

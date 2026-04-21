@@ -1,11 +1,62 @@
 import mongoose from "mongoose";
 import question from "../models/question.js";
+import user from "../models/auth.js";
+import { SUBSCRIPTION_PLANS } from "../config/subscriptionPlans.js";
 
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+
+const getIstDayBoundsUtc = () => {
+  const now = new Date();
+  const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+  const startOfIstDayUtcMs =
+    Date.UTC(
+      istNow.getUTCFullYear(),
+      istNow.getUTCMonth(),
+      istNow.getUTCDate(),
+      0,
+      0,
+      0,
+      0
+    ) - IST_OFFSET_MS;
+  return {
+    start: new Date(startOfIstDayUtcMs),
+    end: new Date(startOfIstDayUtcMs + 24 * 60 * 60 * 1000 - 1),
+  };
+};
 
 export const Askquestion = async (req, res) => {
   const { postquestiondata } = req.body;
-  const postques = new question({ ...postquestiondata });
   try {
+    const currentUser = await user.findById(req.userid).select("name subscription");
+    if (!currentUser) {
+      return res.status(404).json({ message: "User unavailable" });
+    }
+    const activePlanCode = String(currentUser.subscription?.planCode ?? "FREE").toUpperCase();
+    const plan = SUBSCRIPTION_PLANS[activePlanCode] ?? SUBSCRIPTION_PLANS.FREE;
+    const dailyLimit = Number(plan.dailyQuestionLimit);
+    if (dailyLimit !== -1) {
+      const { start, end } = getIstDayBoundsUtc();
+      const todayCount = await question.countDocuments({
+        userid: String(req.userid),
+        askedon: { $gte: start, $lte: end },
+      });
+      if (todayCount >= dailyLimit) {
+        return res.status(403).json({
+          message: `Daily question limit reached for ${plan.planName}. Upgrade your plan to post more questions.`,
+          data: {
+            planCode: plan.planCode,
+            planName: plan.planName,
+            dailyLimit,
+            usedToday: todayCount,
+          },
+        });
+      }
+    }
+    const postques = new question({
+      ...postquestiondata,
+      userposted: postquestiondata?.userposted || currentUser.name,
+      userid: String(req.userid),
+    });
     await postques.save();
     res.status(200).json({ data: postques });
   } catch (error) {

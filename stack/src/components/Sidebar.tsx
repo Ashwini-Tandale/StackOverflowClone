@@ -3,8 +3,10 @@ import {
   Bookmark,
   Bot,
   Building,
+  CreditCard,
   FileText,
   Home,
+  Globe,
   MessageSquare,
   MessageSquareIcon,
   Tag,
@@ -72,6 +74,24 @@ const Sidebar = ({ isopen }: any) => {
               >
                 <Users className="w-4 h-4 mr-2 lg:mr-3" />
                 Users
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/public"
+                className="flex items-center px-2 py-2 text-gray-700 hover:bg-gray-100 rounded text-sm"
+              >
+                <Globe className="w-4 h-4 mr-2 lg:mr-3" />
+                Public Space
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/subscriptions"
+                className="flex items-center px-2 py-2 text-gray-700 hover:bg-gray-100 rounded text-sm"
+              >
+                <CreditCard className="w-4 h-4 mr-2 lg:mr-3" />
+                Subscriptions
               </Link>
             </li>
             <li>

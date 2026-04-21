@@ -31,7 +31,7 @@ const users = [
     joinDate: "2024-01-05",
   },
 ];
-const index = () => {
+const UsersPage = () => {
   const [users, setusers] = useState<any>(null);
   const [loading, setloading] = useState(true);
   useEffect(() => {
@@ -107,4 +107,4 @@ const index = () => {
   );
 };
 
-export default index;
+export default UsersPage;
