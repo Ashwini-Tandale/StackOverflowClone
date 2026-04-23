@@ -31,7 +31,14 @@ export const Askquestion = async (req, res) => {
     if (!currentUser) {
       return res.status(404).json({ message: "User unavailable" });
     }
-    const activePlanCode = String(currentUser.subscription?.planCode ?? "FREE").toUpperCase();
+    let activePlanCode = String(currentUser.subscription?.planCode ?? "FREE").toUpperCase();
+    const now = new Date();
+
+    // Check if subscription has expired
+    if (currentUser.subscription?.validUntil && new Date(currentUser.subscription.validUntil) < now) {
+      activePlanCode = "FREE";
+    }
+
     const plan = SUBSCRIPTION_PLANS[activePlanCode] ?? SUBSCRIPTION_PLANS.FREE;
     const dailyLimit = Number(plan.dailyQuestionLimit);
     if (dailyLimit !== -1) {
@@ -91,7 +98,7 @@ export const deletequestion = async (req, res) => {
 };
 export const votequestion = async (req, res) => {
   const { id: _id } = req.params;
-  const { value ,userid} = req.body;
+  const { value, userid } = req.body;
   if (!mongoose.Types.ObjectId.isValid(_id)) {
     return res.status(400).json({ message: "question unavailable" });
   }

@@ -18,8 +18,8 @@ import axiosInstance from "@/lib/axiosinstance";
 import { createPublicPost, fetchPostingLimit } from "@/lib/publicSpaceApi";
 import { searchUsers, transferPoints } from "@/lib/rewardApi";
 import { addFriend, removeFriend } from "@/lib/userSocialApi";
-import { Calendar, Edit, Plus, UserMinus, UserPlus, X } from "lucide-react";
-import Link from "next/link";
+import { Calendar, Edit, Plus, UserMinus, UserPlus, X, Monitor, Smartphone, Laptop, Clock, Globe, CreditCard } from "lucide-react";
+import Link from "next/link"
 import { useRouter } from "next/router";
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
@@ -69,6 +69,8 @@ const UserProfilePage = () => {
   const [selectedRecipient, setSelectedRecipient] = useState<any>(null);
   const [searching, setSearching] = useState(false);
   const [transferBusy, setTransferBusy] = useState(false);
+  const [loginHistory, setLoginHistory] = useState<any[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   useEffect(() => {
     const fetchuser = async () => {
@@ -104,15 +106,59 @@ const UserProfilePage = () => {
     })();
   }, [user, profileId]);
 
+  const currentUserId = user?._id;
+  const isOwnProfile = Boolean(
+    profileId && currentUserId && String(profileId) === String(currentUserId)
+  );
+  const isFriend =
+    Array.isArray(users?.friends) &&
+    currentUserId &&
+    users.friends.map(String).includes(String(currentUserId));
+
+  useEffect(() => {
+    if (isOwnProfile) {
+      const fetchHistory = async () => {
+        setLoadingHistory(true);
+        try {
+          const res = await axiosInstance.get("/user/login-history");
+          setLoginHistory(res.data.data.slice(0, 10));
+        } catch (error) {
+          console.error("Failed to fetch login history", error);
+        } finally {
+          setLoadingHistory(false);
+        }
+      };
+      fetchHistory();
+    }
+  }, [isOwnProfile]);
+
+  useEffect(() => {
+    if (users) {
+      setEditForm({
+        name: users.name || "",
+        about: users.about || "",
+        tags: users.tags || [],
+      });
+    }
+  }, [users]);
+
   if (loading) {
     return (
       <Mainlayout>
-        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+        <div className="flex justify-center items-center h-64">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+        </div>
       </Mainlayout>
     );
   }
   if (!users) {
-    return <div className="text-center text-gray-500 mt-4">No user found.</div>;
+    return (
+      <Mainlayout>
+        <div className="text-center text-gray-500 mt-8 p-8 border border-dashed border-gray-300 rounded-lg">
+          No user found.
+        </div>
+      </Mainlayout>
+    );
   }
 
   const handleSaveProfile = async () => {
@@ -153,14 +199,6 @@ const UserProfilePage = () => {
     });
   };
 
-  const currentUserId = user?._id;
-  const isOwnProfile = Boolean(
-    profileId && currentUserId && String(profileId) === String(currentUserId)
-  );
-  const isFriend =
-    Array.isArray(users.friends) &&
-    currentUserId &&
-    users.friends.map(String).includes(String(currentUserId));
 
   const canQuickPost =
     limitInfo != null && limitInfo.limit !== 0 && isOwnProfile && user?.name;
@@ -299,8 +337,9 @@ const UserProfilePage = () => {
         <div className="flex flex-col lg:flex-row items-start lg:items-center gap-6 mb-8">
           <Avatar className="w-24 h-24 lg:w-32 lg:h-32">
             <AvatarFallback className="text-2xl lg:text-3xl">
-              {users.name
+              {(users.name || "U")
                 .split(" ")
+                .filter(Boolean)
                 .map((n: any) => n[0])
                 .join("")}
             </AvatarFallback>
@@ -445,7 +484,7 @@ const UserProfilePage = () => {
               <div className="flex items-center">
                 <Calendar className="w-4 h-4 mr-1" />
                 Member since{" "}
-                {new Date(users.joinDate).toISOString().split("T")[0]}
+                {users.joinDate ? new Date(users.joinDate).toISOString().split("T")[0] : "N/A"}
               </div>
               <div className="flex items-center">
                 <span className="font-semibold text-blue-700">{users.points ?? 0}</span>
@@ -479,6 +518,48 @@ const UserProfilePage = () => {
               <Button size="sm" variant="secondary" asChild>
                 <Link href="/auth">Log in</Link>
               </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {user && isOwnProfile && (
+          <Card className="mb-6 border-indigo-100 bg-indigo-50/40">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <CreditCard className="w-4 h-4" />
+                Subscription Status
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm text-gray-700">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                  <div className="font-semibold text-indigo-900 text-lg">
+                    {users.subscription?.planName ?? "Free Plan"}
+                  </div>
+                  <div className="text-gray-600">
+                    Daily Question Limit:{" "}
+                    <span className="font-medium">
+                      {users.subscription?.dailyQuestionLimit === -1
+                        ? "Unlimited"
+                        : users.subscription?.dailyQuestionLimit ?? 1}
+                    </span>
+                  </div>
+                  {users.subscription?.validUntil && (
+                    <div className="text-xs text-gray-500 mt-1">
+                      Valid until:{" "}
+                      {new Date(users.subscription.validUntil).toLocaleDateString(
+                        undefined,
+                        { dateStyle: "medium" }
+                      )}
+                    </div>
+                  )}
+                </div>
+                <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 shrink-0" asChild>
+                  <Link href="/subscriptions">
+                    {users.subscription?.planCode === "FREE" ? "Upgrade Plan" : "Change Plan"}
+                  </Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         )}
@@ -574,67 +655,176 @@ const UserProfilePage = () => {
         {user && isOwnProfile && (
           <Card className="mb-6 border-emerald-100 bg-emerald-50/40">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Transfer Points</CardTitle>
+              <CardTitle className="text-base flex items-center justify-between">
+                <span>Transfer Points</span>
+                <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-200">
+                  {users.points ?? 0} total
+                </Badge>
+              </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm text-gray-700">
-              <p>
-                You can transfer points only when your balance is greater than 10.
-                Current balance: <span className="font-semibold">{users.points ?? 0}</span>
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  value={transferQuery}
-                  onChange={(e) => setTransferQuery(e.target.value)}
-                  placeholder="Search user by name or email"
-                  className="bg-white"
-                />
-                <Button
-                  onClick={onSearchUsers}
-                  disabled={searching}
-                  className="bg-emerald-600 hover:bg-emerald-700"
-                >
-                  {searching ? "Searching..." : "Search User"}
-                </Button>
+            <CardContent className="space-y-4 text-sm text-gray-700">
+              <div className="bg-white/50 p-3 rounded-md border border-emerald-100">
+                <p className="flex items-center gap-2">
+                  <span className={`w-2 h-2 rounded-full ${Number(users.points) > 10 ? 'bg-emerald-500' : 'bg-red-500'}`}></span>
+                  {Number(users.points) > 10
+                    ? "You have enough points to transfer."
+                    : "You need more than 10 points to transfer points."}
+                </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  Requirement: Balance &gt; 10. Your current balance: <span className="font-bold">{users.points ?? 0}</span>
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="search-user">Recipient Search</Label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input
+                    id="search-user"
+                    value={transferQuery}
+                    onChange={(e) => setTransferQuery(e.target.value)}
+                    placeholder="Search by name or email..."
+                    className="bg-white border-emerald-100 focus:ring-emerald-500"
+                  />
+                  <Button
+                    onClick={onSearchUsers}
+                    disabled={searching}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
+                  >
+                    {searching ? "Searching..." : "Search"}
+                  </Button>
+                </div>
               </div>
 
               {searchResults.length > 0 && (
-                <div className="border rounded-md bg-white max-h-48 overflow-auto">
-                  {searchResults.map((u) => (
-                    <button
-                      key={u._id}
-                      type="button"
-                      className={`w-full text-left px-3 py-2 border-b last:border-b-0 hover:bg-gray-50 ${
-                        String(selectedRecipient?._id) === String(u._id)
-                          ? "bg-blue-50"
+                <div className="space-y-2">
+                  <Label>Search Results</Label>
+                  <div className="border border-emerald-100 rounded-md bg-white max-h-48 overflow-auto divide-y divide-gray-50 shadow-inner">
+                    {searchResults.map((u) => (
+                      <button
+                        key={u._id}
+                        type="button"
+                        className={`w-full text-left px-4 py-3 hover:bg-emerald-50 transition-colors ${String(selectedRecipient?._id) === String(u._id)
+                          ? "bg-emerald-100/50 ring-1 ring-inset ring-emerald-200"
                           : ""
-                      }`}
-                      onClick={() => setSelectedRecipient(u)}
-                    >
-                      <div className="font-medium">{u.name}</div>
-                      <div className="text-xs text-gray-600">{u.email}</div>
-                      <div className="text-xs text-gray-600">Points: {u.points ?? 0}</div>
-                    </button>
-                  ))}
+                          }`}
+                        onClick={() => setSelectedRecipient(u)}
+                      >
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <div className="font-semibold text-gray-900">{u.name}</div>
+                            <div className="text-xs text-gray-500">{u.email}</div>
+                          </div>
+                          <Badge variant="secondary" className="bg-white text-gray-600 text-[10px]">
+                            {u.points ?? 0} pts
+                          </Badge>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  type="number"
-                  min={1}
-                  value={transferAmount}
-                  onChange={(e) => setTransferAmount(e.target.value)}
-                  placeholder="How many points to transfer"
-                  className="bg-white"
-                />
-                <Button
-                  onClick={onTransferPoints}
-                  disabled={transferBusy || !selectedRecipient}
-                  className="bg-blue-600 hover:bg-blue-700"
-                >
-                  {transferBusy ? "Transferring..." : "Transfer"}
-                </Button>
+              <div className="space-y-2">
+                <Label htmlFor="transfer-amount">Amount to Transfer</Label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="relative flex-1">
+                    <Input
+                      id="transfer-amount"
+                      type="number"
+                      min={1}
+                      max={Math.max(0, Number(users.points) - 1)}
+                      value={transferAmount}
+                      onChange={(e) => setTransferAmount(e.target.value)}
+                      placeholder="Amount"
+                      className="bg-white border-emerald-100 focus:ring-emerald-500 pr-10"
+                    />
+                    <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-400">
+                      pts
+                    </div>
+                  </div>
+                  <Button
+                    onClick={onTransferPoints}
+                    disabled={transferBusy || !selectedRecipient || Number(users.points) <= 10}
+                    className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm px-8"
+                  >
+                    {transferBusy ? "Processing..." : "Transfer Now"}
+                  </Button>
+                </div>
+                {!selectedRecipient && searchResults.length > 0 && (
+                  <p className="text-[10px] text-amber-600 italic">Please select a user from the results above.</p>
+                )}
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {user && isOwnProfile && (
+          <Card className="mb-6 border-slate-200/60 bg-white/40 backdrop-blur-sm shadow-sm overflow-hidden">
+            <CardHeader className="pb-3 border-b border-slate-100 bg-slate-50/50">
+              <CardTitle className="text-base flex items-center gap-2 text-slate-800">
+                <Clock className="w-4 h-4 text-indigo-500" />
+                Security & Login History
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {loadingHistory ? (
+                <div className="py-4 text-center text-gray-500">Loading history...</div>
+              ) : loginHistory.length === 0 ? (
+                <div className="py-4 text-center text-gray-500">No login records found.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left border-collapse">
+                    <thead>
+                      <tr className="text-slate-500 bg-slate-50/30">
+                        <th className="px-6 py-3 font-semibold uppercase tracking-wider text-[10px]">Device & OS</th>
+                        <th className="px-6 py-3 font-semibold uppercase tracking-wider text-[10px]">Browser</th>
+                        <th className="px-6 py-3 font-semibold uppercase tracking-wider text-[10px]">IP Address</th>
+                        <th className="px-6 py-3 font-semibold uppercase tracking-wider text-[10px] text-right">Activity Date</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {loginHistory.map((item, idx) => (
+                        <tr key={idx} className="hover:bg-white/50 transition-colors">
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className="p-2 bg-slate-100 rounded-lg">
+                                {item.device === "Mobile" || item.device === "Tablet" ? (
+                                  <Smartphone className="w-4 h-4 text-indigo-600" />
+                                ) : item.device?.includes("Laptop") ? (
+                                  <Laptop className="w-4 h-4 text-indigo-600" />
+                                ) : (
+                                  <Monitor className="w-4 h-4 text-indigo-600" />
+                                )}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-slate-900">{item.device}</div>
+                                <div className="text-[11px] text-slate-500">{item.os}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-2 text-slate-700 font-medium">
+                              <Globe className="w-4 h-4 text-slate-400" />
+                              {item.browser}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className="px-2 py-1 bg-slate-50 text-slate-600 rounded border border-slate-100 font-mono text-[10px]">
+                              {item.ip}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right text-slate-500 whitespace-nowrap">
+                            {new Date(item.loginAt).toLocaleString(undefined, {
+                              dateStyle: 'medium',
+                              timeStyle: 'short'
+                            })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </CardContent>
           </Card>
         )}

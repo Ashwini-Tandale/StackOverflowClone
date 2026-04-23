@@ -83,20 +83,57 @@ export const AuthProvider = ({ children }) => {
         email,
         password,
       });
+      if (res.data.otpRequired) {
+        return res.data;
+      }
       const { data, token } = res.data;
       const session = { ...data, token };
       localStorage.setItem("user", JSON.stringify(session));
       setUser(session);
       await refreshSession();
       toast.success("Login Successful");
+      return res.data;
     } catch (error) {
       const msg = error.response?.data.message || "Login failed";
       seterror(msg);
       toast.error(msg);
+      throw error;
     } finally {
       setloading(false);
     }
   };
+  const VerifyLoginOtp = async ({ email, otp }) => {
+    setloading(true);
+    try {
+      const res = await axiosInstance.post("/user/verify-login-otp", { email, otp });
+      const { data, token } = res.data;
+      const session = { ...data, token };
+      localStorage.setItem("user", JSON.stringify(session));
+      setUser(session);
+      await refreshSession();
+      toast.success("Login Successful");
+      return res.data;
+    } catch (error) {
+      const msg = error.response?.data.message || "Verification failed";
+      toast.error(msg);
+      throw error;
+    } finally {
+      setloading(false);
+    }
+  };
+  const ResendLoginOtp = async (email) => {
+    try {
+      const res = await axiosInstance.post("/user/resend-login-otp", { email });
+      if (res.data.devOtp) return res.data;
+      toast.success("OTP resent successfully");
+      return res.data;
+    } catch (error) {
+      const msg = error.response?.data.message || "Resend failed";
+      toast.error(msg);
+      throw error;
+    }
+  };
+
   const Logout = () => {
     setUser(null);
     localStorage.removeItem("user");
@@ -104,7 +141,7 @@ export const AuthProvider = ({ children }) => {
   };
   return (
     <AuthContext.Provider
-      value={{ user, Signup, Login, Logout, refreshSession, loading, error }}
+      value={{ user, Signup, Login, VerifyLoginOtp, ResendLoginOtp, Logout, refreshSession, loading, error }}
     >
       {children}
     </AuthContext.Provider>

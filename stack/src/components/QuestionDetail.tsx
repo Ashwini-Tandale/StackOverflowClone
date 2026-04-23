@@ -21,6 +21,7 @@ import axiosInstance from "@/lib/axiosinstance";
 import Mainlayout from "@/layout/Mainlayout";
 import { useAuth } from "@/lib/AuthContext";
 import { voteAnswer } from "@/lib/rewardApi";
+import { useI18n } from "@/lib/i18n";
 const questionData = {
   id: 3,
   title: "How can i block user with middleware?",
@@ -252,6 +253,7 @@ This approach is more robust and handles many edge cases automatically.`,
 ];
 const QuestionDetail = ({ questionId }: any) => {
   const router = useRouter();
+  const { t } = useI18n();
   const [question, setquestion] = useState<any>(null);
   const [answer, setanswer] = useState<any>();
   const [newanswer, setnewAnswer] = useState("");
@@ -287,7 +289,7 @@ const QuestionDetail = ({ questionId }: any) => {
   }
 
   const handleVote = async (vote: String) => {
-    if(!user){
+    if (!user) {
       toast.info("Please login to continue")
       router.push("/auth")
       return
@@ -310,7 +312,7 @@ const QuestionDetail = ({ questionId }: any) => {
     setquestion((prev: any) => ({ ...prev, isBookmarked: !prev.isBookmarked }));
   };
   const handleSubmitanswer = async () => {
-    if(!user){
+    if (!user) {
       toast.info("Please login to continue")
       router.push("/auth")
       return
@@ -351,7 +353,7 @@ const QuestionDetail = ({ questionId }: any) => {
     }
   };
   const handleDelete = async () => {
-    if(!user){
+    if (!user) {
       toast.info("Please login to continue")
       router.push("/auth")
       return
@@ -372,7 +374,7 @@ const QuestionDetail = ({ questionId }: any) => {
     }
   };
   const handleDeleteanswer = async (id: String) => {
-    if(!user){
+    if (!user) {
       toast.info("Please login to continue")
       router.push("/auth")
       return
@@ -435,7 +437,7 @@ const QuestionDetail = ({ questionId }: any) => {
         <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600 mb-4">
           <div className="flex items-center gap-1">
             <Clock className="w-4 h-4" />
-            <span>Asked {new Date(question.askedon).toLocaleDateString()}</span>
+            <span>{t("asked")} {new Date(question.askedon).toLocaleDateString()}</span>
           </div>
         </div>
       </div>
@@ -467,11 +469,10 @@ const QuestionDetail = ({ questionId }: any) => {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className={`p-2 ${
-                    question?.isBookmarked
+                  className={`p-2 ${question?.isBookmarked
                       ? "text-yellow-500"
                       : "text-gray-600 hover:text-yellow-500"
-                  }`}
+                    }`}
                   onClick={handlebookmark}
                 >
                   <Bookmark
@@ -536,7 +537,7 @@ const QuestionDetail = ({ questionId }: any) => {
                     className="text-gray-600 hover:text-gray-800"
                   >
                     <Share className="w-4 h-4 mr-1" />
-                    Share
+                    {t("share")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -544,7 +545,7 @@ const QuestionDetail = ({ questionId }: any) => {
                     className="text-gray-600 hover:text-gray-800"
                   >
                     <Flag className="w-4 h-4 mr-1" />
-                    Flag
+                    {t("flag")}
                   </Button>
                   {question.userid === user?._id && (
                     <Button
@@ -554,14 +555,14 @@ const QuestionDetail = ({ questionId }: any) => {
                       className="text-red-600 hover:text-red-800"
                     >
                       <Trash className="w-4 h-4 mr-1" />
-                      Delete
+                      {t("delete")}
                     </Button>
                   )}
                 </div>
 
                 <div className="flex items-center gap-2 text-sm">
                   <span className="text-gray-600">
-                    asked {new Date(question.askedon).toLocaleDateString()}
+                    {t("asked")} {new Date(question.askedon).toLocaleDateString()}
                   </span>
                   <Link
                     href={`/users/${question.userid}`}
@@ -586,8 +587,7 @@ const QuestionDetail = ({ questionId }: any) => {
       </Card>
       <div className="mb-8">
         <h2 className="text-xl font-semibold mb-6 text-gray-900">
-          {question.answer.length} Answer
-          {question.answer.length !== 1 ? "s" : ""}
+          {question.answer.length} {question.answer.length !== 1 ? t("answers") : t("answers").replace(/s$/, '')}
         </h2>
         <div className="space-y-6">
           {question.answer.map((ans: any) => (
@@ -650,7 +650,7 @@ const QuestionDetail = ({ questionId }: any) => {
                           className="text-gray-600 hover:text-gray-800"
                         >
                           <Share className="w-4 h-4 mr-1" />
-                          Share
+                          {t("share")}
                         </Button>
                         <Button
                           variant="ghost"
@@ -658,7 +658,7 @@ const QuestionDetail = ({ questionId }: any) => {
                           className="text-gray-600 hover:text-gray-800"
                         >
                           <Flag className="w-4 h-4 mr-1" />
-                          Flag
+                          {t("flag")}
                         </Button>
                         {ans.userid === user?._id && (
                           <Button
@@ -668,7 +668,7 @@ const QuestionDetail = ({ questionId }: any) => {
                             className="text-red-600 hover:text-red-800"
                           >
                             <Trash className="w-4 h-4 mr-1" />
-                            Delete
+                            {t("delete")}
                           </Button>
                         )}
                       </div>
@@ -703,7 +703,7 @@ const QuestionDetail = ({ questionId }: any) => {
       <Card>
         <CardContent className="p-6">
           <h3 className="text-lg font-semibold mb-4 text-gray-900">
-            Your Answer
+            {t("yourAnswer")}
           </h3>
           <Textarea
             placeholder="Write your answer here... You can use Markdown formatting."
@@ -717,18 +717,17 @@ const QuestionDetail = ({ questionId }: any) => {
               disabled={!newanswer.trim() || isSubmitting}
               className="bg-blue-600 hover:bg-blue-700 text-white"
             >
-              {isSubmitting ? "Posting..." : "Post Your Answer"}
+              {isSubmitting ? t("posting") : t("postYourAnswer")}
             </Button>
             <p className="text-sm text-gray-600">
-              By posting your answer, you agree to the{" "}
+              {t("byPostingAgree")}
               <Link href="#" className="text-blue-600 hover:underline">
-                privacy policy
-              </Link>{" "}
-              and{" "}
-              <Link href="#" className="text-blue-600 hover:underline">
-                terms of service
+                {t("privacyPolicy")}
               </Link>
-              .
+              {t("and")}
+              <Link href="#" className="text-blue-600 hover:underline">
+                {t("termsOfService")}
+              </Link>
             </p>
           </div>
         </CardContent>

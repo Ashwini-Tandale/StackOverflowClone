@@ -36,6 +36,10 @@ const userschema = mongoose.Schema({
     destination: { type: String },
     requestedAt: { type: Date },
   },
+  loginOtp: {
+    codeHash: { type: String },
+    expiresAt: { type: Date },
+  },
   joinDate: { type: Date, default: Date.now },
 });
 export default mongoose.model("user", userschema);

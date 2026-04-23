@@ -44,7 +44,11 @@ const addOneMonth = (date) => {
 };
 
 const razorpayClient = () => {
-  if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+  if (
+    !process.env.RAZORPAY_KEY_ID ||
+    !process.env.RAZORPAY_KEY_SECRET ||
+    process.env.RAZORPAY_KEY_ID === "rzp_test_xxxxx"
+  ) {
     return null;
   }
   return new Razorpay({
@@ -58,8 +62,11 @@ const sendInvoiceEmail = async ({ toEmail, userName, plan, payment, invoiceId })
     !process.env.SMTP_HOST ||
     !process.env.SMTP_PORT ||
     !process.env.SMTP_USER ||
-    !process.env.SMTP_PASS
+    !process.env.SMTP_PASS ||
+    process.env.SMTP_USER === "your_email@example.com" ||
+    process.env.RAZORPAY_KEY_ID === "rzp_test_xxxxx"
   ) {
+    console.log("Email service not configured or using placeholders. Skipping email.");
     return;
   }
   const transporter = nodemailer.createTransport({
@@ -83,8 +90,7 @@ const sendInvoiceEmail = async ({ toEmail, userName, plan, payment, invoiceId })
       `Invoice ID: ${invoiceId}`,
       `Plan: ${plan.planName}`,
       `Amount: INR ${payment.amountInr}`,
-      `Daily question limit: ${
-        plan.dailyQuestionLimit === -1 ? "Unlimited" : plan.dailyQuestionLimit
+      `Daily question limit: ${plan.dailyQuestionLimit === -1 ? "Unlimited" : plan.dailyQuestionLimit
       }`,
       `Paid at: ${new Date(payment.paidAt).toISOString()}`,
       "",
@@ -125,22 +131,35 @@ export const createSubscriptionOrder = async (req, res) => {
       message: "Payments are allowed only between 10:00 AM and 11:00 AM IST.",
     });
   }
+  const isTestMode = process.env.SUBSCRIPTION_TEST_MODE === "true";
   const client = razorpayClient();
-  if (!client) {
+
+  if (!client && !isTestMode) {
     return res.status(503).json({
       message: "Payment gateway is not configured on server",
     });
   }
+
   try {
-    const order = await client.orders.create({
-      amount: plan.monthlyPriceInr * 100,
-      currency: "INR",
-      receipt: `sub_${req.userid}_${Date.now()}`,
-      notes: {
-        planCode: plan.planCode,
-        userid: String(req.userid),
-      },
-    });
+    let order;
+    if (isTestMode) {
+      // Create a mock order for testing
+      order = {
+        id: `mock_order_${Date.now()}`,
+        amount: plan.monthlyPriceInr * 100,
+        currency: "INR",
+      };
+    } else {
+      order = await client.orders.create({
+        amount: plan.monthlyPriceInr * 100,
+        currency: "INR",
+        receipt: `sub_${req.userid}_${Date.now()}`,
+        notes: {
+          planCode: plan.planCode,
+          userid: String(req.userid),
+        },
+      });
+    }
     res.status(200).json({
       data: {
         orderId: order.id,
@@ -174,13 +193,16 @@ export const verifySubscriptionPayment = async (req, res) => {
   if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
     return res.status(400).json({ message: "Incomplete payment details" });
   }
+  const isTestMode = process.env.SUBSCRIPTION_TEST_MODE === "true";
   try {
-    const expected = crypto
-      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .digest("hex");
-    if (expected !== razorpay_signature) {
-      return res.status(400).json({ message: "Invalid payment signature" });
+    if (!isTestMode) {
+      const expected = crypto
+        .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+        .digest("hex");
+      if (expected !== razorpay_signature) {
+        return res.status(400).json({ message: "Invalid payment signature" });
+      }
     }
     const currentUser = await user.findById(req.userid);
     if (!currentUser) {
@@ -211,13 +233,18 @@ export const verifySubscriptionPayment = async (req, res) => {
     };
     await currentUser.save();
 
-    await sendInvoiceEmail({
-      toEmail: currentUser.email,
-      userName: currentUser.name,
-      plan,
-      payment,
-      invoiceId,
-    });
+    try {
+      await sendInvoiceEmail({
+        toEmail: currentUser.email,
+        userName: currentUser.name,
+        plan,
+        payment,
+        invoiceId,
+      });
+    } catch (emailError) {
+      console.error("Failed to send invoice email:", emailError);
+      // We don't fail the whole request because the payment was already verified and saved
+    }
     res.status(200).json({
       message: "Subscription activated successfully",
       data: {

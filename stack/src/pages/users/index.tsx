@@ -32,33 +32,56 @@ const users = [
   },
 ];
 const UsersPage = () => {
-  const [users, setusers] = useState<any>(null);
+  const [fetchedUsers, setFetchedUsers] = useState<any>(null);
   const [loading, setloading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
     const fetchuser = async () => {
       try {
         const res = await axiosInstance.get("/user/getalluser");
-        setusers(res.data.data);
-      } catch (error) {
-        console.log(error);
+        setFetchedUsers(res.data.data);
+        setError(null);
+      } catch (err: any) {
+        console.log(err);
+        setError("Failed to fetch users. Please try again later.");
       } finally {
         setloading(false);
       }
     };
     fetchuser();
   }, []);
+
   if (loading) {
     return (
       <Mainlayout>
-        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+        <div className="flex justify-center items-center h-64">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+        </div>
       </Mainlayout>
     );
   }
-  if (!users || users.length === 0) {
+
+  if (error) {
     return (
-      <div className="text-center text-gray-500 mt-4">No users found.</div>
+      <Mainlayout>
+        <div className="text-center text-red-500 mt-8 p-4 border border-red-200 rounded-lg bg-red-50">
+          {error}
+        </div>
+      </Mainlayout>
     );
   }
+
+  if (!fetchedUsers || fetchedUsers.length === 0) {
+    return (
+      <Mainlayout>
+        <div className="text-center text-gray-500 mt-8 p-8 border border-dashed border-gray-300 rounded-lg">
+          No users found.
+        </div>
+      </Mainlayout>
+    );
+  }
+
   return (
     <Mainlayout>
       <div className="max-w-6xl">
@@ -72,31 +95,34 @@ const UsersPage = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {users.map((user: any) => (
-            <Link key={user._id} href={`/users/${user._id}`}>
+          {fetchedUsers.map((u: any) => (
+            <Link key={u._id} href={`/users/${u._id}`}>
               <div className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow cursor-pointer">
                 <div className="flex items-center mb-3">
                   <Avatar className="w-12 h-12 mr-3">
                     <AvatarFallback className="text-lg">
-                      {user.name
+                      {(u.name || "U")
                         .split(" ")
+                        .filter(Boolean)
                         .map((n: any) => n[0])
                         .join("")}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <h3 className="font-semibold text-blue-600 hover:text-blue-800 truncate">
-                      {user.name}
+                      {u.name || "Unknown User"}
                     </h3>
                     <p className="text-sm text-gray-600 truncate">
-                      @{user.name}
+                      @{u.name?.toLowerCase().replace(/\s/g, "") || "user"}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center text-sm text-gray-600 mb-3">
                   <Calendar className="w-4 h-4 mr-1" />
-                  <span>Joined {new Date(user.joinDate).getFullYear()}</span>
+                  <span>
+                    Joined {u.joinDate ? new Date(u.joinDate).getFullYear() : "N/A"}
+                  </span>
                 </div>
               </div>
             </Link>

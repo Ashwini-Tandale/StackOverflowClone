@@ -5,6 +5,7 @@ import axiosInstance from "@/lib/axiosinstance";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 
 const questions = [
   {
@@ -68,6 +69,7 @@ const questions = [
   },
 ];
 export default function Home() {
+  const { t } = useI18n();
   const [question, setquestion] = useState<any>(null);
   const [loading, setloading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -119,7 +121,7 @@ export default function Home() {
       <Mainlayout>
         <main className="min-w-0 p-4 lg:p-6 max-w-2xl mx-auto text-center space-y-4">
           <p className="text-gray-700">
-            No questions yet. Ask one to get started.
+            {t("noQuestionsYet")}
           </p>
           <p className="text-sm text-gray-600">
             Earn <strong>5 points</strong> per answer and <strong>5 bonus points</strong> when
@@ -131,7 +133,7 @@ export default function Home() {
             onClick={() => router.push("/ask")}
             className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-medium"
           >
-            Ask Question
+            {t("askQuestion")}
           </button>
         </main>
       </Mainlayout>
@@ -142,38 +144,38 @@ export default function Home() {
     <Mainlayout>
       <main className="min-w-0 p-4 lg:p-6 ">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-          <h1 className="text-xl lg:text-2xl font-semibold">Top Questions</h1>
+          <h1 className="text-xl lg:text-2xl font-semibold">{t("topQuestions")}</h1>
           <button
             onClick={() => router.push("/ask")}
             className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-medium whitespace-nowrap"
           >
-            Ask Question
+            {t("askQuestion")}
           </button>
         </div>
         <div className="w-full">
           <div className="flex flex-col sm:flex-row items-start sm:items-center mb-4 text-sm gap-2 sm:gap-4">
-            <span className="text-gray-600">{question.length} questions</span>
+            <span className="text-gray-600">{question.length} {t("questions")}</span>
             <div className="flex flex-wrap gap-1 sm:gap-2">
               <button className="px-2 sm:px-3 py-1 bg-gray-200 text-gray-700 rounded text-xs sm:text-sm">
-                Newest
+                {t("newest")}
               </button>
               <button className="px-2 sm:px-3 py-1 text-gray-600 hover:bg-gray-100 rounded text-xs sm:text-sm">
-                Active
+                {t("active")}
               </button>
               <button className="px-2 sm:px-3 py-1 text-gray-600 hover:bg-gray-100 rounded flex items-center text-xs sm:text-sm">
-                Bountied
+                {t("bountied")}
                 <Badge variant="secondary" className="ml-1 text-xs">
                   25
                 </Badge>
               </button>
               <button className="px-2 sm:px-3 py-1 text-gray-600 hover:bg-gray-100 rounded text-xs sm:text-sm">
-                Unanswered
+                {t("unanswered")}
               </button>
               <button className="px-2 sm:px-3 py-1 text-gray-600 hover:bg-gray-100 rounded text-xs sm:text-sm">
-                More ▼
+                {t("more")}
               </button>
               <button className="px-2 sm:px-3 py-1 border border-gray-300 text-gray-600 hover:bg-gray-50 rounded ml-auto text-xs sm:text-sm">
-                🔍 Filter
+                {t("filter")}
               </button>
             </div>
           </div>
@@ -186,22 +188,21 @@ export default function Home() {
                       <div className="font-medium">
                         {question.upvote.length}
                       </div>
-                      <div className="text-xs">votes</div>
+                      <div className="text-xs">{t("votes")}</div>
                     </div>
                     <div className="text-center">
                       <div
-                        className={`font-medium ${
-                          question.answer.length > 0
-                            ? "text-green-600 bg-green-100 px-2 py-1 rounded"
-                            : ""
-                        }`}
+                        className={`font-medium ${question.answer.length > 0
+                          ? "text-green-600 bg-green-100 px-2 py-1 rounded"
+                          : ""
+                          }`}
                       >
                         {question.noofanswer}
                       </div>
                       <div className="text-xs">
                         {question.noofanswer === 1
-                          ? "answer"
-                          : "answers"}
+                          ? t("answers").replace(/s$/, '')
+                          : t("answers")}
                       </div>
                     </div>
                   </div>
@@ -237,7 +238,7 @@ export default function Home() {
                         >
                           <Avatar className="w-4 h-4 mr-1">
                             <AvatarFallback className="text-xs">
-                              {question.userposted[0]}
+                              {question.userposted ? question.userposted[0] : "U"}
                             </AvatarFallback>
                           </Avatar>
                           <span className="text-blue-600 hover:text-blue-800 mr-1">
@@ -245,7 +246,7 @@ export default function Home() {
                           </span>
                         </Link>
 
-                        <span>asked {new Date(question.askedon).toLocaleDateString()}</span>
+                        <span>{t("asked")} {new Date(question.askedon).toLocaleDateString()}</span>
                       </div>
                     </div>
                   </div>

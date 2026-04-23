@@ -16,8 +16,10 @@ import {
 import Link from "next/link";
 import React from "react";
 import { Badge } from "./ui/badge";
+import { useI18n } from "@/lib/i18n";
 
 const Sidebar = ({ isopen }: any) => {
+  const { t } = useI18n();
   return (
     <div>
       <aside
@@ -34,7 +36,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 hover:bg-gray-100 rounded text-sm"
               >
                 <Home className="w-4 h-4 mr-2 lg:mr-3" />
-                Home
+                {t("home")}
               </Link>
             </li>
             <li>
@@ -43,7 +45,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 hover:bg-gray-100 rounded text-sm"
               >
                 <MessageSquareIcon className="w-4 h-4 mr-2 lg:mr-3" />
-                Questions
+                {t("questions")}
               </Link>
             </li>
             <li>
@@ -64,7 +66,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 hover:bg-gray-100 rounded text-sm"
               >
                 <Tag className="w-4 h-4 mr-2 lg:mr-3" />
-                Tags
+                {t("tags")}
               </Link>
             </li>
             <li>
@@ -73,7 +75,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 hover:bg-gray-100 rounded text-sm"
               >
                 <Users className="w-4 h-4 mr-2 lg:mr-3" />
-                Users
+                {t("users")}
               </Link>
             </li>
             <li>

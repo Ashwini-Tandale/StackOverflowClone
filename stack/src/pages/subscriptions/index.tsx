@@ -60,6 +60,21 @@ const SubscriptionsPage = () => {
     setLoadingPlanCode(planCode);
     try {
       const order = await createSubscriptionOrder(planCode);
+
+      // Check if it's a mock order (Test Mode)
+      if (order.orderId.startsWith("mock_")) {
+        toast.info("Test Mode: Bypassing Razorpay checkout...");
+        await verifySubscriptionPayment({
+          planCode,
+          razorpay_order_id: order.orderId,
+          razorpay_payment_id: "mock_payment_" + Date.now(),
+          razorpay_signature: "mock_signature",
+        });
+        toast.success("Test Payment successful. Subscription updated.");
+        await loadPageData();
+        return;
+      }
+
       if (!window.Razorpay) {
         toast.error("Razorpay SDK not loaded");
         return;

@@ -5,12 +5,15 @@ import pointsTransfer from "../models/pointsTransfer.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
+import { UAParser } from "ua-parser-js";
+import LoginHistory from "../models/loginHistory.js";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 const LANGUAGE_OTP_TTL_MS = 10 * 60 * 1000;
 const SUPPORTED_LANGUAGES = new Set(["en", "es", "hi", "pt", "zh", "fr"]);
 const MOBILE_OTP_LANGUAGES = new Set(["en", "es", "hi", "pt", "zh"]);
+const LOGIN_OTP_TTL_MS = 5 * 60 * 1000;
 
 const normalizePhone = (value) => String(value).replace(/\D/g, "");
 
@@ -25,7 +28,7 @@ const buildOtpMessage = (code, language, channel) => {
   return `Your OTP to switch app language to ${language.toUpperCase()} is ${code}. It expires in 10 minutes. Requested via ${channelLabel}.`;
 };
 
-const sendEmailOtp = async (to, message) => {
+const sendEmailOtp = async (to, message, subject = "Verification OTP") => {
   const smtpHost = process.env.SMTP_HOST;
   const smtpPort = Number(process.env.SMTP_PORT || 587);
   const smtpUser = process.env.SMTP_USER;
@@ -37,13 +40,16 @@ const sendEmailOtp = async (to, message) => {
   const transporter = nodemailer.createTransport({
     host: smtpHost,
     port: smtpPort,
-    secure: smtpPort === 465,
+    secure: smtpPort === 465, // true for 465, false for other ports
     auth: { user: smtpUser, pass: smtpPass },
+    tls: {
+      rejectUnauthorized: false // Often needed for local dev/gmail
+    }
   });
   await transporter.sendMail({
     from,
     to,
-    subject: "Language change verification OTP",
+    subject,
     text: message,
   });
 };
@@ -52,6 +58,31 @@ const sendMobileOtp = async (phone, message) => {
   // Integrate your SMS provider here (Twilio/Fast2SMS/etc).
   // For now, this logs in server and returns success so local development can continue.
   console.log(`[SMS OTP] to ${phone}: ${message}`);
+};
+
+const trackLogin = async (req, userId) => {
+  try {
+    const ua = req.headers["user-agent"];
+    const parser = new UAParser(ua);
+    const result = parser.getResult();
+
+    const ip = req.ip || req.headers["x-forwarded-for"] || req.socket.remoteAddress;
+
+    let deviceType = result.device.type || "Desktop";
+    if (deviceType === "Desktop" && result.os.name && ["Windows", "Mac OS", "Linux"].includes(result.os.name)) {
+      deviceType = "Laptop/Desktop";
+    }
+
+    await LoginHistory.create({
+      userId,
+      browser: `${result.browser.name || "Unknown"} ${result.browser.version || ""}`.trim(),
+      os: `${result.os.name || "Unknown"} ${result.os.version || ""}`.trim(),
+      device: deviceType,
+      ip: ip,
+    });
+  } catch (error) {
+    console.error("Error tracking login history:", error);
+  }
 };
 
 export const Signup = async (req, res) => {
@@ -85,6 +116,10 @@ export const Signup = async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: "7d" }
     );
+
+    // Track login on signup
+    await trackLogin(req, newuser._id);
+
     res.status(200).json({ data: newuser, token });
   } catch (error) {
     res.status(500).json("something went wrong..");
@@ -133,7 +168,7 @@ export const requestLanguageSwitchOtp = async (req, res) => {
     const otpCode = String(crypto.randomInt(100000, 1000000));
     const message = buildOtpMessage(otpCode, language, channel);
     if (channel === "email") {
-      await sendEmailOtp(existing.email, message);
+      await sendEmailOtp(existing.email, message, "Language change verification OTP");
     } else {
       await sendMobileOtp(existing.phone, message);
     }
@@ -315,11 +350,78 @@ export const Login = async (req, res) => {
     if (!ispasswordcrct) {
       return res.status(400).json({ message: "Invalid password" });
     }
+
+    // Browser detection for conditional auth
+    const ua = req.headers["user-agent"];
+    const parser = new UAParser(ua);
+    const browserName = parser.getBrowser().name;
+    const deviceType = parser.getDevice().type;
+
+    // Mobile time restriction check
+    const isMobile = deviceType === "mobile" || deviceType === "tablet";
+    if (isMobile) {
+      const now = new Date();
+      const hour = now.getHours();
+      if (hour < 10 || hour >= 13) {
+        return res.status(403).json({
+          message: "Mobile access is only allowed between 10:00 AM and 01:00 PM."
+        });
+      }
+    }
+
+    const isMicrosoftBrowser = ["Edge", "IE"].includes(browserName);
+
+    if (browserName === "Chrome") {
+      const otpCode = String(crypto.randomInt(100000, 1000000));
+      const otpHash = hashOtpCode(otpCode);
+
+      exisitinguser.loginOtp = {
+        codeHash: otpHash,
+        expiresAt: new Date(Date.now() + LOGIN_OTP_TTL_MS),
+      };
+      await exisitinguser.save();
+
+      const message = `Your login verification code is ${otpCode}. It expires in 5 minutes.`;
+      const isProd = process.env.NODE_ENV === "production";
+
+      // In a real app, sendEmailOtp would be called here.
+      // Reusing sendEmailOtp logic if configured, otherwise log.
+      try {
+        await sendEmailOtp(exisitinguser.email, message, "Login Verification Code");
+      } catch (err) {
+        console.log("Email service error:", err.message);
+        console.log("LOGIN OTP (fallback):", otpCode);
+      }
+
+      return res.status(200).json({
+        otpRequired: true,
+        email: exisitinguser.email,
+        ...(isProd ? {} : { devOtp: otpCode }),
+        message: "OTP sent to your email for verification (Chrome detected)"
+      });
+    }
+
+    if (isMicrosoftBrowser) {
+      // Direct login for Microsoft browsers
+      const token = jwt.sign(
+        { email: exisitinguser.email, id: String(exisitinguser._id) },
+        process.env.JWT_SECRET,
+        { expiresIn: "7d" }
+      );
+      await trackLogin(req, exisitinguser._id);
+      return res.status(200).json({ data: exisitinguser, token });
+    }
+
+    // Edge or others - direct login
     const token = jwt.sign(
       { email: exisitinguser.email, id: String(exisitinguser._id) },
       process.env.JWT_SECRET,
       { expiresIn: "7d" }
     );
+
+    // Track login
+    await trackLogin(req, exisitinguser._id);
+
     res.status(200).json({ data: exisitinguser, token });
   } catch (error) {
     res.status(500).json("something went wrong..");
@@ -397,50 +499,60 @@ export const transferPoints = async (req, res) => {
       return res.status(400).json({ message: "Transfer amount must be > 0" });
     }
 
-    const session = await mongoose.startSession();
-    try {
-      await session.withTransaction(async () => {
-        const sender = await user.findById(fromUserId).session(session);
-        if (!sender) {
-          throw { status: 404, message: "Sender unavailable" };
-        }
-        const receiver = await user.findById(toId).session(session);
-        if (!receiver) {
-          throw { status: 404, message: "Recipient unavailable" };
-        }
+    const sender = await user.findById(fromUserId);
+    if (!sender) {
+      return res.status(404).json({ message: "Sender unavailable" });
+    }
+    const receiver = await user.findById(toId);
+    if (!receiver) {
+      return res.status(404).json({ message: "Recipient unavailable" });
+    }
 
-        const senderPoints = Number(sender.points ?? 0);
-        if (senderPoints <= 10) {
-          throw {
-            status: 403,
-            message: "You need more than 10 points to transfer points",
-          };
-        }
-        if (amt > senderPoints) {
-          throw { status: 400, message: "Insufficient points" };
-        }
-
-        await user.findByIdAndUpdate(
-          fromUserId,
-          { $inc: { points: -amt } },
-          { new: true, session }
-        );
-        await user.findByIdAndUpdate(
-          toId,
-          { $inc: { points: amt } },
-          { new: true, session }
-        );
-        await pointsTransfer.create(
-          [{ fromUserId, toUserId: toId, amount: amt }],
-          { session }
-        );
+    const senderPoints = Number(sender.points ?? 0);
+    if (senderPoints <= 10) {
+      return res.status(403).json({
+        message: "You need more than 10 points to transfer points",
       });
+    }
+    if (amt > senderPoints) {
+      return res.status(400).json({ message: "Insufficient points" });
+    }
+
+    // Try transaction first if possible, fallback if not (common in local dev)
+    try {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          await user.findByIdAndUpdate(
+            fromUserId,
+            { $inc: { points: -amt } },
+            { new: true, session }
+          );
+          await user.findByIdAndUpdate(
+            toId,
+            { $inc: { points: amt } },
+            { new: true, session }
+          );
+          await pointsTransfer.create(
+            [{ fromUserId, toUserId: toId, amount: amt }],
+            { session }
+          );
+        });
+      } finally {
+        session.endSession();
+      }
     } catch (e) {
-      const status = e?.status ?? 500;
-      const message = e?.message ?? "something went wrong..";
-      return res.status(status).json({ message });
-    } finally {
-      session.endSession();
+      // If transactions are not supported, do it without session
+      if (
+        String(e?.message).includes("Transaction numbers are only allowed") ||
+        String(e?.message).includes("sessions are not supported")
+      ) {
+        await user.findByIdAndUpdate(fromUserId, { $inc: { points: -amt } });
+        await user.findByIdAndUpdate(toId, { $inc: { points: amt } });
+        await pointsTransfer.create({ fromUserId, toUserId: toId, amount: amt });
+      } else {
+        throw e;
+      }
     }
 
     const [senderAfter, receiverAfter] = await Promise.all([
@@ -556,3 +668,101 @@ export const getFriendCount = async (req, res) => {
     return;
   }
 };
+
+export const getLoginHistory = async (req, res) => {
+  try {
+    const id = String(req.userid ?? "");
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    const history = await LoginHistory.find({ userId: id }).sort({ loginAt: -1 });
+    res.status(200).json({ data: history });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json("something went wrong..");
+  }
+};
+
+export const verifyLoginOtp = async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+    if (!email || !otp) {
+      return res.status(400).json({ message: "Email and OTP are required" });
+    }
+
+    const exisitinguser = await user.findOne({ email });
+    if (!exisitinguser || !exisitinguser.loginOtp) {
+      return res.status(400).json({ message: "No pending login verification found" });
+    }
+
+    if (new Date(exisitinguser.loginOtp.expiresAt).getTime() < Date.now()) {
+      exisitinguser.loginOtp = undefined;
+      await exisitinguser.save();
+      return res.status(400).json({ message: "OTP expired. Please login again." });
+    }
+
+    if (hashOtpCode(otp) !== exisitinguser.loginOtp.codeHash) {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    // Clear OTP and login
+    exisitinguser.loginOtp = undefined;
+    await exisitinguser.save();
+
+    const token = jwt.sign(
+      { email: exisitinguser.email, id: String(exisitinguser._id) },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    // Track login
+    await trackLogin(req, exisitinguser._id);
+
+    res.status(200).json({ data: exisitinguser, token });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json("something went wrong..");
+  }
+};
+
+export const resendLoginOtp = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ message: "Email is required" });
+    }
+
+    const exisitinguser = await user.findOne({ email });
+    if (!exisitinguser) {
+      return res.status(404).json({ message: "User does not exist" });
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashOtpCode(otpCode);
+
+    exisitinguser.loginOtp = {
+      codeHash: otpHash,
+      expiresAt: new Date(Date.now() + LOGIN_OTP_TTL_MS),
+    };
+    await exisitinguser.save();
+
+    const message = `Your new login verification code is ${otpCode}. It expires in 5 minutes.`;
+    const isProd = process.env.NODE_ENV === "production";
+
+    try {
+      await sendEmailOtp(exisitinguser.email, message, "Login Verification Code");
+    } catch (err) {
+      console.log("Email service error:", err.message);
+      console.log("RESEND LOGIN OTP (fallback):", otpCode);
+    }
+
+    res.status(200).json({
+      message: "OTP resent successfully",
+      ...(isProd ? {} : { devOtp: otpCode })
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json("something went wrong..");
+  }
+};
+

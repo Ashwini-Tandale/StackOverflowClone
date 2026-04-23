@@ -4,6 +4,7 @@ import user from "../models/auth.js";
 
 const ANSWER_POINTS = 5;
 const FIVE_UPVOTE_BONUS = 5;
+const DOWNVOTE_PENALTY = 1;
 
 const incrementUserPoints = async (userId, delta) => {
   if (!mongoose.Types.ObjectId.isValid(String(userId))) return;
@@ -116,6 +117,8 @@ export const voteanswer = async (req, res) => {
     if (value === "upvote") {
       if (downindex !== -1) {
         answerDoc.downvote = answerDoc.downvote.filter((id) => id !== voterId);
+        // Regain point when downvote is removed (by switching to upvote)
+        await incrementUserPoints(answerDoc.userid, DOWNVOTE_PENALTY);
       }
       if (upindex === -1) {
         answerDoc.upvote.push(voterId);
@@ -128,8 +131,12 @@ export const voteanswer = async (req, res) => {
       }
       if (downindex === -1) {
         answerDoc.downvote.push(voterId);
+        // Apply penalty for downvote
+        await incrementUserPoints(answerDoc.userid, -DOWNVOTE_PENALTY);
       } else {
         answerDoc.downvote = answerDoc.downvote.filter((id) => id !== voterId);
+        // Regain point when downvote is removed
+        await incrementUserPoints(answerDoc.userid, DOWNVOTE_PENALTY);
       }
     }
 
